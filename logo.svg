@@ -1,0 +1,59 @@
+<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="circleClip">
+      <circle cx="100" cy="100" r="88"/>
+    </clipPath>
+  </defs>
+
+  <!-- background -->
+  <rect width="200" height="200" rx="28" fill="#0a3049"/>
+
+  <!-- blueprint grid, clipped to circle -->
+  <g clip-path="url(#circleClip)" opacity="0.35">
+    <g stroke="#7fa8c2" stroke-width="1">
+      <line x1="0" y1="30" x2="200" y2="30"/>
+      <line x1="0" y1="60" x2="200" y2="60"/>
+      <line x1="0" y1="90" x2="200" y2="90"/>
+      <line x1="0" y1="120" x2="200" y2="120"/>
+      <line x1="0" y1="150" x2="200" y2="150"/>
+      <line x1="0" y1="170" x2="200" y2="170"/>
+      <line x1="30" y1="0" x2="30" y2="200"/>
+      <line x1="60" y1="0" x2="60" y2="200"/>
+      <line x1="90" y1="0" x2="90" y2="200"/>
+      <line x1="120" y1="0" x2="120" y2="200"/>
+      <line x1="150" y1="0" x2="150" y2="200"/>
+      <line x1="170" y1="0" x2="170" y2="200"/>
+    </g>
+  </g>
+
+  <!-- outer ring -->
+  <circle cx="100" cy="100" r="88" fill="none" stroke="#cfe4f2" stroke-width="2.5"/>
+
+  <!-- drafting compass ticks -->
+  <g stroke="#cfe4f2" stroke-width="2">
+    <line x1="100" y1="6" x2="100" y2="18"/>
+    <line x1="100" y1="182" x2="100" y2="194"/>
+    <line x1="6" y1="100" x2="18" y2="100"/>
+    <line x1="182" y1="100" x2="194" y2="100"/>
+  </g>
+
+  <!-- ship hull / sheer line (lines-plan style curve) -->
+  <path d="M 40 118
+           C 55 96, 80 84, 100 84
+           C 120 84, 148 94, 162 112
+           L 154 122
+           C 138 108, 118 100, 100 100
+           C 84 100, 62 110, 50 128
+           Z"
+        fill="#cfe4f2" opacity="0.92"/>
+
+  <!-- waterline -->
+  <line x1="34" y1="128" x2="168" y2="128" stroke="#e8a24d" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- deadline pin / drafting stamp dot -->
+  <circle cx="146" cy="66" r="7" fill="#e8a24d"/>
+  <circle cx="146" cy="66" r="11" fill="none" stroke="#e8a24d" stroke-width="1.5" opacity="0.6"/>
+
+  <!-- monogram -->
+  <text x="100" y="160" text-anchor="middle" font-family="'Space Mono', monospace" font-size="15" font-weight="700" letter-spacing="2" fill="#e8a24d">RUANG KERJA</text>
+</svg>

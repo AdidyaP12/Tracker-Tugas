@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruang Kerja Pras — Tracker Tugas</title>
+  <meta name="description" content="Tracker tugas bertingkat untuk tugas besar, sub-tugas, dan checklist pekerjaan." />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0a3049" />
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --navy-deep: #0a3049;
+  --navy: #0f3d5c;
+  --navy-light: #164a6e;
+  --line: #7fa8c2;
+  --line-bright: #cfe4f2;
+  --paper: #eaf2f8;
+  --amber: #e8a24d;
+  --amber-dim: #b97f36;
+  --green: #7fbf9e;
+  --red: #d9765f;
+  --purple: #b494d6;
+  --gray: #8fa5b3;
+}
+
+* { box-sizing: border-box; }
+
+#root {
+  font-family: 'Inter', sans-serif;
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 27px, rgba(127,168,194,0.10) 28px),
+    repeating-linear-gradient(90deg, transparent, transparent 27px, rgba(127,168,194,0.10) 28px),
+    var(--navy-deep);
+  color: var(--paper);
+  min-height: 100vh;
+  padding: 28px 18px 60px;
+}
+
+.sheet { max-width: 820px; margin: 0 auto; }
+
+.titleblock {
+  border: 1.5px solid var(--line);
+  padding: 16px 20px;
+  margin-bottom: 22px;
+  position: relative;
+}
+.corner {
+  position: absolute;
+  width: 10px; height: 10px;
+  border: 1.5px solid var(--amber);
+}
+.corner.tl { top: -1.5px; left: -1.5px; border-right: none; border-bottom: none; }
+.corner.br { bottom: -1.5px; right: -1.5px; border-left: none; border-top: none; }
+
+.eyebrow {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--line);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.title { font-family: 'Space Mono', monospace; font-size: 22px; font-weight: 700; color: var(--line-bright); letter-spacing: 0.02em; }
+.subtitle { font-size: 13px; color: var(--line); margin-top: 6px; }
+
+.formbox { border: 1px dashed var(--line); padding: 16px; margin-bottom: 24px; }
+.formbox .eyebrow { margin-bottom: 10px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-grid .full { grid-column: 1 / -1; }
+label {
+  display: block;
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--line);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+input, select, textarea {
+  width: 100%;
+  background: rgba(234,242,248,0.05);
+  border: 1px solid var(--line);
+  color: var(--paper);
+  padding: 8px 10px;
+  font-family: 'Inter', sans-serif;
+  font-size: 13.5px;
+  border-radius: 2px;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--amber); outline-offset: 1px; border-color: var(--amber); }
+select option { background: var(--navy); color: var(--paper); }
+
+.btn {
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--amber);
+  color: var(--navy-deep);
+  border: none;
+  padding: 9px 16px;
+  cursor: pointer;
+  font-weight: 700;
+  margin-top: 10px;
+  border-radius: 2px;
+}
+.btn:hover { background: var(--line-bright); }
+.btn:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+.btn-sm { padding: 6px 10px; font-size: 10.5px; margin-top: 0; }
+.btn-ghost { background: transparent; color: var(--line); border: 1px solid var(--line); }
+.btn-ghost:hover { color: var(--paper); border-color: var(--paper); background: transparent; }
+
+.controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; align-items: flex-end; }
+.controls .field { min-width: 140px; }
+
+.project { border: 1px solid var(--line); margin-bottom: 20px; background: rgba(234,242,248,0.02); }
+.project-head {
+  padding: 14px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+}
+.project-head:hover { background: rgba(234,242,248,0.03); }
+.project.expanded .project-head { border-bottom-color: var(--line); opacity: 1; }
+.project-titlewrap { flex: 1; min-width: 0; }
+.project-cat { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 0.1em; color: var(--line); text-transform: uppercase; }
+.project-title { font-size: 16px; font-weight: 700; color: var(--line-bright); margin-top: 2px; }
+.project-progress-wrap { display: flex; align-items: center; gap: 10px; }
+.project-bar { width: 90px; height: 6px; background: rgba(127,168,194,0.2); border-radius: 3px; overflow: hidden; }
+.project-bar-fill { height: 100%; background: var(--green); }
+.project-pct { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--line); min-width: 34px; text-align: right; }
+.chevron { font-family: 'Space Mono', monospace; color: var(--line); font-size: 12px; }
+
+.project-body { padding: 14px 16px 16px; }
+.no-subtasks { color: var(--gray); font-size: 12.5px; padding: 6px 0 12px; }
+
+.subtask { border: 1px solid var(--line); border-left: 3px solid var(--amber); margin-bottom: 10px; background: rgba(234,242,248,0.03); }
+.subtask.st-acc { border-left-color: var(--green); }
+.subtask.st-revisi { border-left-color: var(--red); }
+.subtask.st-asistensi { border-left-color: var(--purple); }
+.subtask.st-overdue { box-shadow: inset 0 0 0 1px rgba(217,118,95,0.4); }
+
+.subtask-head { padding: 10px 12px; display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.subtask-main { flex: 1; min-width: 0; }
+.subtask-title { font-size: 14px; font-weight: 600; color: var(--paper); }
+.subtask.st-acc .subtask-title { text-decoration: line-through; text-decoration-color: var(--gray); }
+.subtask-meta { font-family: 'Space Mono', monospace; font-size: 10.5px; color: var(--line); margin-top: 3px; display: flex; gap: 10px; flex-wrap: wrap; }
+.deadline-overdue { color: var(--red); }
+.subtask-note { font-size: 12px; color: var(--amber); margin-top: 5px; font-style: italic; }
+
+.subtask-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.stamp {
+  font-family: 'Space Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  transform: rotate(-1.5deg);
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+}
+.stamp.belum { color: var(--gray); }
+.stamp.jalan { color: var(--amber); }
+.stamp.asistensi { color: var(--purple); }
+.stamp.revisi { color: var(--red); }
+.stamp.acc { color: var(--green); }
+
+.icon-btn { background: none; border: none; color: var(--line); cursor: pointer; font-size: 10.5px; font-family: 'Space Mono', monospace; padding: 2px 4px; }
+.icon-btn:hover { color: var(--red); }
+
+.checklist { padding: 0 12px 12px 12px; }
+.check-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 12.5px; }
+.check-item input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--green); flex-shrink: 0; }
+.check-item .ctext { flex: 1; }
+.check-item.done .ctext { text-decoration: line-through; color: var(--gray); }
+.check-item .icon-btn { opacity: 0.5; }
+.add-check-row { display: flex; gap: 6px; margin-top: 6px; }
+.add-check-row input { flex: 1; font-size: 12px; padding: 6px 8px; }
+
+.revisi-box { padding: 0 12px 12px; }
+.revisi-box textarea { font-size: 12px; }
+
+.toggle-checklist { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--line); background: none; border: none; cursor: pointer; padding: 0 12px 8px; letter-spacing: 0.05em; }
+.toggle-checklist:hover { color: var(--paper); }
+
+.add-subtask-row { border: 1px dashed var(--line); padding: 10px 12px; margin-top: 8px; }
+.add-subtask-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+
+.empty { text-align: center; padding: 30px 10px; color: var(--line); font-size: 13px; border: 1px dashed var(--line); }
+.loading { text-align: center; padding: 40px; color: var(--line); font-family: 'Space Mono', monospace; font-size: 12px; }
+
+@media (max-width: 480px) {
+  .form-grid, .add-subtask-grid { grid-template-columns: 1fr; }
+  .project-head { flex-direction: column; align-items: flex-start; }
+  .subtask-head { flex-direction: column; }
+  .subtask-actions { flex-direction: row; align-items: center; }
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+
+<script>
+(function() {
+  const CATS = ['Akademik', 'Magang', 'Lainnya'];
+  const SUB_STATUSES = ['belum', 'jalan', 'asistensi', 'revisi', 'acc'];
+  const SUB_LABEL = { belum: 'Belum Mulai', jalan: 'Dikerjakan', asistensi: 'Diajukan Asistensi', revisi: 'Revisi', acc: 'ACC' };
+
+  let projects = [];
+  let loaded = false;
+  let saveError = false;
+  let filterCat = 'Semua';
+  let expandedIds = new Set();
+  let openChecklist = new Set();
+
+  const root = document.getElementById('root');
+
+  function uid(prefix) { return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8); }
+
+  function defaultDeadline() {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function loadProjects() {
+    try {
+      const raw = localStorage.getItem('rk-projects');
+      projects = raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      projects = [];
+    }
+    loaded = true;
+    if (projects.length > 0) expandedIds.add(projects[0].id);
+    render();
+  }
+
+  function saveProjects() {
+    try {
+      localStorage.setItem('rk-projects', JSON.stringify(projects));
+      saveError = false;
+    } catch (e) {
+      saveError = true;
+    }
+    render();
+  }
+
+  function fmtDate(d) {
+    if (!d) return '—';
+    const dt = new Date(d + 'T00:00:00');
+    if (isNaN(dt)) return d;
+    const bulan = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    return dt.getDate() + ' ' + bulan[dt.getMonth()] + ' ' + dt.getFullYear();
+  }
+
+  function isOverdue(sub) {
+    if (!sub.deadline || sub.status === 'acc') return false;
+    const today = new Date(); today.setHours(0,0,0,0);
+    const dl = new Date(sub.deadline + 'T00:00:00');
+    return dl < today;
+  }
+
+  function nextStatus(s) {
+    if (s === 'belum') return 'jalan';
+    if (s === 'jalan') return 'asistensi';
+    if (s === 'revisi') return 'jalan';
+    if (s === 'acc') return 'belum';
+    return s; // 'asistensi' has no single next — use ACC/Revisi buttons instead
+  }
+
+  function projectProgress(p) {
+    if (!p.subtasks.length) return (p.status === 'acc') ? 100 : 0;
+    const acc = p.subtasks.filter(s => s.status === 'acc').length;
+    return Math.round((acc / p.subtasks.length) * 100);
+  }
+
+  function addProject(data) {
+    projects.push({ id: uid('p'), title: data.title, category: data.category, subtasks: [], status: 'belum', revisiNote: '' });
+    saveProjects();
+  }
+
+  function deleteProject(id) {
+    projects = projects.filter(p => p.id !== id);
+    saveProjects();
+  }
+
+  function addSubtask(projectId, data) {
+    const p = projects.find(x => x.id === projectId);
+    if (!p) return;
+    p.subtasks.push({ id: uid('s'), title: data.title, deadline: data.deadline || defaultDeadline(), status: 'belum', revisiNote: '', checklist: [] });
+    saveProjects();
+  }
+
+  function updateSubtask(projectId, subId, patch) {
+    const p = projects.find(x => x.id === projectId);
+    if (!p) return;
+    p.subtasks = p.subtasks.map(s => s.id === subId ? Object.assign({}, s, patch) : s);
+    saveProjects();
+  }
+
+  function deleteSubtask(projectId, subId) {
+    const p = projects.find(x => x.id === projectId);
+    if (!p) return;
+    p.subtasks = p.subtasks.filter(s => s.id !== subId);
+    saveProjects();
+  }
+
+  function addCheckItem(projectId, subId, text) {
+    const p = projects.find(x => x.id === projectId);
+    const s = p && p.subtasks.find(x => x.id === subId);
+    if (!s) return;
+    s.checklist.push({ id: uid('c'), text, done: false });
+    saveProjects();
+  }
+
+  function toggleCheckItem(projectId, subId, checkId) {
+    const p = projects.find(x => x.id === projectId);
+    const s = p && p.subtasks.find(x => x.id === subId);
+    if (!s) return;
+    s.checklist = s.checklist.map(c => c.id === checkId ? Object.assign({}, c, { done: !c.done }) : c);
+    saveProjects();
+  }
+
+  function deleteCheckItem(projectId, subId, checkId) {
+    const p = projects.find(x => x.id === projectId);
+    const s = p && p.subtasks.find(x => x.id === subId);
+    if (!s) return;
+    s.checklist = s.checklist.filter(c => c.id !== checkId);
+    saveProjects();
+  }
+
+  function updateProjectStatus(projectId, status) {
+    const p = projects.find(x => x.id === projectId);
+    if (!p) return;
+    p.status = status;
+    saveProjects();
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  function render() {
+    if (!loaded) { root.innerHTML = '<div class="loading">MEMUAT DATA TUGAS...</div>'; return; }
+
+    const totalProjects = projects.length;
+    const totalSub = projects.reduce((n, p) => n + p.subtasks.length, 0);
+    const accSub = projects.reduce((n, p) => n + p.subtasks.filter(s => s.status === 'acc').length, 0);
+
+    let filtered = filterCat === 'Semua' ? projects : projects.filter(p => p.category === filterCat);
+
+    let projectsHtml = '';
+    if (filtered.length === 0) {
+      projectsHtml = '<div class="empty">Belum ada tugas besar. Tambahkan lewat form di atas.</div>';
+    } else {
+      filtered.forEach(p => {
+        const expanded = expandedIds.has(p.id);
+        const pct = projectProgress(p);
+        const pStatus = p.status || 'belum';
+        const sortedSubs = p.subtasks.slice().sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
+        const hasSubtasks = p.subtasks.length > 0;
+
+        let subsHtml = '';
+        if (sortedSubs.length === 0) {
+          subsHtml = '<div class="no-subtasks">Belum ada sub-tugas. Tambahkan di bawah.</div>';
+        } else {
+          sortedSubs.forEach(s => {
+            const overdue = isOverdue(s);
+            const checklistOpen = openChecklist.has(s.id);
+            const doneCount = s.checklist.filter(c => c.done).length;
+            let checklistHtml = '';
+            if (checklistOpen) {
+              checklistHtml = '<div class="checklist">';
+              s.checklist.forEach(c => {
+                checklistHtml += `
+                  <div class="check-item ${c.done ? 'done' : ''}">
+                    <input type="checkbox" ${c.done ? 'checked' : ''} data-action="toggle-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" />
+                    <span class="ctext">${escapeHtml(c.text)}</span>
+                    <button class="icon-btn" data-action="delete-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}">HAPUS</button>
+                  </div>
+                `;
+              });
+              checklistHtml += `
+                <div class="add-check-row">
+                  <input type="text" placeholder="Item pekerjaan baru..." data-newcheck="${s.id}" />
+                  <button class="btn btn-sm" data-action="add-check" data-pid="${p.id}" data-sid="${s.id}">Tambah</button>
+                </div>
+              </div>`;
+            }
+
+            let revisiHtml = '';
+            if (s.status === 'revisi') {
+              revisiHtml = `
+                <div class="revisi-box">
+                  <label>Catatan Revisi</label>
+                  <textarea rows="2" placeholder="Apa yang perlu diperbaiki..." data-revisinote="${s.id}">${escapeHtml(s.revisiNote)}</textarea>
+                </div>
+              `;
+            } else if (s.revisiNote) {
+              revisiHtml = `<div class="subtask-note">Catatan sebelumnya: ${escapeHtml(s.revisiNote)}</div>`;
+            }
+
+            subsHtml += `
+              <div class="subtask st-${s.status} ${overdue ? 'st-overdue' : ''}">
+                <div class="subtask-head">
+                  <div class="subtask-main">
+                    <div class="subtask-title">${escapeHtml(s.title)}</div>
+                    <div class="subtask-meta">
+                      <span class="${overdue ? 'deadline-overdue' : ''}">${overdue ? 'LEWAT DEADLINE — ' : 'DEADLINE: '}${fmtDate(s.deadline)}</span>
+                      ${s.checklist.length ? `<span>${doneCount}/${s.checklist.length} ITEM SELESAI</span>` : ''}
+                    </div>
+                    ${s.status !== 'revisi' ? revisiHtml : ''}
+                  </div>
+                  <div class="subtask-actions">
+                    ${s.status === 'asistensi' ? `
+                      <button class="stamp acc" data-action="set-status" data-status="acc" data-pid="${p.id}" data-sid="${s.id}">ACC</button>
+                      <button class="stamp revisi" data-action="set-status" data-status="revisi" data-pid="${p.id}" data-sid="${s.id}">Revisi</button>
+                    ` : `
+                      <button class="stamp ${s.status}" data-action="cycle-status" data-pid="${p.id}" data-sid="${s.id}">${SUB_LABEL[s.status]}</button>
+                    `}
+                    <button class="icon-btn" data-action="delete-sub" data-pid="${p.id}" data-sid="${s.id}">HAPUS</button>
+                  </div>
+                </div>
+                ${s.status === 'revisi' ? revisiHtml : ''}
+                <button class="toggle-checklist" data-action="toggle-checklist" data-sid="${s.id}">${checklistOpen ? '▾' : '▸'} CHECKLIST ITEM PEKERJAAN (${s.checklist.length})</button>
+                ${checklistHtml}
+              </div>
+            `;
+          });
+        }
+
+        projectsHtml += `
+          <div class="project ${expanded ? 'expanded' : ''}">
+            <div class="project-head" data-action="toggle-project" data-pid="${p.id}">
+              <div class="project-titlewrap">
+                <div class="project-cat">${p.category}</div>
+                <div class="project-title">${escapeHtml(p.title)}</div>
+              </div>
+              <div class="project-progress-wrap">
+                ${hasSubtasks || pStatus === 'acc' ? `
+                  <div class="project-bar"><div class="project-bar-fill" style="width:${pct}%"></div></div>
+                  <span class="project-pct">${pct}%</span>
+                  ${!hasSubtasks && pStatus === 'acc' ? `<button class="icon-btn" data-action="cycle-status-project" data-pid="${p.id}" title="Batalkan ACC">BATAL</button>` : ''}
+                ` : (pStatus === 'asistensi' ? `
+                  <button class="stamp acc" data-action="set-status-project" data-status="acc" data-pid="${p.id}">ACC</button>
+                  <button class="stamp revisi" data-action="set-status-project" data-status="revisi" data-pid="${p.id}">Revisi</button>
+                ` : `
+                  <button class="stamp ${pStatus}" data-action="cycle-status-project" data-pid="${p.id}">${SUB_LABEL[pStatus]}</button>
+                `)}
+                <span class="chevron">${expanded ? '▾' : '▸'}</span>
+                <button class="icon-btn" data-action="delete-project" data-pid="${p.id}">HAPUS</button>
+              </div>
+            </div>
+            ${expanded ? `
+              <div class="project-body">
+                ${subsHtml}
+                <div class="add-subtask-row">
+                  <div class="add-subtask-grid">
+                    <input type="text" placeholder="Nama sub-tugas (mis. Rencana Garis)" data-newsub-title="${p.id}" />
+                    <input type="date" data-newsub-deadline="${p.id}" value="${defaultDeadline()}" />
+                  </div>
+                  <button class="btn btn-sm" data-action="add-subtask" data-pid="${p.id}">Tambah Sub-Tugas</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      });
+    }
+
+    root.innerHTML = `
+      <div class="sheet">
+        <div class="titleblock">
+          <div class="corner tl"></div>
+          <div class="corner br"></div>
+          <div class="eyebrow">Lembar Kerja — Tracker Tugas Bertingkat</div>
+          <div class="title">RUANG KERJA PRAS</div>
+          <div class="subtitle">${totalProjects} tugas besar &middot; ${accSub}/${totalSub} sub-tugas ACC${saveError ? ' &middot; <span style="color:var(--red)">gagal menyimpan, coba lagi</span>' : ''}</div>
+        </div>
+
+        <div class="formbox">
+          <div class="eyebrow">Tambah Tugas Besar</div>
+          <form id="add-form">
+            <div class="form-grid">
+              <div class="full">
+                <label for="f-title">Nama Tugas Besar</label>
+                <input id="f-title" type="text" placeholder="mis. Tahanan Kapal" required />
+              </div>
+              <div class="full">
+                <label for="f-category">Kategori</label>
+                <select id="f-category">
+                  ${CATS.map(c => `<option value="${c}">${c}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn">Tambah Tugas Besar</button>
+          </form>
+        </div>
+
+        <div class="controls">
+          <div class="field">
+            <label for="filter-cat">Filter Kategori</label>
+            <select id="filter-cat">
+              <option value="Semua" ${filterCat === 'Semua' ? 'selected' : ''}>Semua</option>
+              ${CATS.map(c => `<option value="${c}" ${filterCat === c ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        ${projectsHtml}
+      </div>
+    `;
+
+    document.getElementById('add-form').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const title = document.getElementById('f-title').value.trim();
+      if (!title) return;
+      const category = document.getElementById('f-category').value;
+      addProject({ title, category });
+    });
+
+    document.getElementById('filter-cat').addEventListener('change', function(e) {
+      filterCat = e.target.value;
+      render();
+    });
+
+    root.querySelectorAll('[data-action="toggle-project"]').forEach(el => {
+      el.addEventListener('click', function(e) {
+        if (e.target.closest('[data-action="delete-project"], [data-action="cycle-status-project"], [data-action="set-status-project"]')) return;
+        const id = el.getAttribute('data-pid');
+        if (expandedIds.has(id)) expandedIds.delete(id); else expandedIds.add(id);
+        render();
+      });
+    });
+    root.querySelectorAll('[data-action="cycle-status-project"]').forEach(el => {
+      el.addEventListener('click', function(e) {
+        e.stopPropagation();
+        const pid = el.getAttribute('data-pid');
+        const p = projects.find(x => x.id === pid);
+        if (p) updateProjectStatus(pid, nextStatus(p.status || 'belum'));
+      });
+    });
+    root.querySelectorAll('[data-action="set-status-project"]').forEach(el => {
+      el.addEventListener('click', function(e) {
+        e.stopPropagation();
+        updateProjectStatus(el.getAttribute('data-pid'), el.getAttribute('data-status'));
+      });
+    });
+    root.querySelectorAll('[data-action="delete-project"]').forEach(el => {
+      el.addEventListener('click', function(e) {
+        e.stopPropagation();
+        deleteProject(el.getAttribute('data-pid'));
+      });
+    });
+    root.querySelectorAll('[data-action="add-subtask"]').forEach(el => {
+      el.addEventListener('click', function() {
+        const pid = el.getAttribute('data-pid');
+        const titleInput = root.querySelector(`[data-newsub-title="${pid}"]`);
+        const deadlineInput = root.querySelector(`[data-newsub-deadline="${pid}"]`);
+        const title = titleInput.value.trim();
+        if (!title) return;
+        addSubtask(pid, { title, deadline: deadlineInput.value });
+      });
+    });
+    root.querySelectorAll('[data-action="cycle-status"]').forEach(el => {
+      el.addEventListener('click', function() {
+        const pid = el.getAttribute('data-pid');
+        const sid = el.getAttribute('data-sid');
+        const p = projects.find(x => x.id === pid);
+        const s = p && p.subtasks.find(x => x.id === sid);
+        if (s) updateSubtask(pid, sid, { status: nextStatus(s.status) });
+      });
+    });
+    root.querySelectorAll('[data-action="set-status"]').forEach(el => {
+      el.addEventListener('click', function() {
+        const pid = el.getAttribute('data-pid');
+        const sid = el.getAttribute('data-sid');
+        const newStatus = el.getAttribute('data-status');
+        updateSubtask(pid, sid, { status: newStatus });
+      });
+    });
+    root.querySelectorAll('[data-action="delete-sub"]').forEach(el => {
+      el.addEventListener('click', function() {
+        deleteSubtask(el.getAttribute('data-pid'), el.getAttribute('data-sid'));
+      });
+    });
+    root.querySelectorAll('[data-action="toggle-checklist"]').forEach(el => {
+      el.addEventListener('click', function() {
+        const sid = el.getAttribute('data-sid');
+        if (openChecklist.has(sid)) openChecklist.delete(sid); else openChecklist.add(sid);
+        render();
+      });
+    });
+    root.querySelectorAll('[data-action="add-check"]').forEach(el => {
+      el.addEventListener('click', function() {
+        const pid = el.getAttribute('data-pid');
+        const sid = el.getAttribute('data-sid');
+        const input = root.querySelector(`[data-newcheck="${sid}"]`);
+        const text = input.value.trim();
+        if (!text) return;
+        addCheckItem(pid, sid, text);
+      });
+    });
+    root.querySelectorAll('[data-action="toggle-check"]').forEach(el => {
+      el.addEventListener('change', function() {
+        toggleCheckItem(el.getAttribute('data-pid'), el.getAttribute('data-sid'), el.getAttribute('data-cid'));
+      });
+    });
+    root.querySelectorAll('[data-action="delete-check"]').forEach(el => {
+      el.addEventListener('click', function() {
+        deleteCheckItem(el.getAttribute('data-pid'), el.getAttribute('data-sid'), el.getAttribute('data-cid'));
+      });
+    });
+    root.querySelectorAll('[data-revisinote]').forEach(el => {
+      el.addEventListener('blur', function() {
+        const sid = el.getAttribute('data-revisinote');
+        let pid = null;
+        projects.forEach(p => { if (p.subtasks.some(s => s.id === sid)) pid = p.id; });
+        if (pid) updateSubtask(pid, sid, { revisiNote: el.value });
+      });
+    });
+  }
+
+  loadProjects();
+})();
+</script>
+</body>
+</html>
