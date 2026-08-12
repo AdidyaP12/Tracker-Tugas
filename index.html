@@ -131,6 +131,24 @@ select option { background: var(--navy); color: var(--paper); }
 .project-titlewrap { flex: 1; min-width: 0; }
 .project-cat { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 0.1em; color: var(--line); text-transform: uppercase; }
 .project-title { font-size: 16px; font-weight: 700; color: var(--line-bright); margin-top: 2px; }
+.project-deadline-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.dl-label { font-family: 'Space Mono', monospace; font-size: 9.5px; letter-spacing: 0.08em; color: var(--line); }
+.dl-inline { font-family: 'Space Mono', monospace; font-size: 10.5px; }
+.deadline-input {
+  background: rgba(234,242,248,0.06);
+  border: 1px solid var(--line);
+  color: var(--line-bright);
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+  width: auto;
+}
+.deadline-input:hover { border-color: var(--amber); }
+.deadline-input:focus { outline: 1.5px solid var(--amber); }
+.deadline-input-sm { font-size: 10px; padding: 2px 5px; }
+::-webkit-calendar-picker-indicator { filter: invert(0.8); cursor: pointer; }
 .project-progress-wrap { display: flex; align-items: center; gap: 10px; }
 .project-bar { width: 90px; height: 6px; background: rgba(127,168,194,0.2); border-radius: 3px; overflow: hidden; }
 .project-bar-fill { height: 100%; background: var(--green); }
@@ -205,6 +223,30 @@ select option { background: var(--navy); color: var(--paper); }
   .subtask-head { flex-direction: column; }
   .subtask-actions { flex-direction: row; align-items: center; }
 }
+
+.reorder-col { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+.reorder-btn {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--line);
+  font-size: 8px;
+  line-height: 1;
+  padding: 3px 5px;
+  cursor: pointer;
+  border-radius: 2px;
+  font-family: 'Space Mono', monospace;
+}
+.reorder-btn:hover { color: var(--paper); border-color: var(--paper); }
+.reorder-btn:disabled { opacity: 0.2; cursor: default; }
+.reorder-col-inline { flex-direction: row; gap: 3px; }
+
+.editable-text {
+  cursor: text;
+  border-bottom: 1px dashed transparent;
+  outline: none;
+}
+.editable-text:hover { border-bottom-color: var(--line); }
+.editable-text:focus { border-bottom-color: var(--amber); background: rgba(234,242,248,0.05); }
 </style>
 </head>
 <body>
@@ -221,6 +263,7 @@ select option { background: var(--navy); color: var(--paper); }
   let loaded = false;
   let saveError = false;
   let filterCat = 'Semua';
+  let filterStatus = 'Belum Selesai';
   let expandedIds = new Set();
   let openChecklist = new Set();
 
@@ -285,13 +328,35 @@ select option { background: var(--navy); color: var(--paper); }
     return Math.round((acc / p.subtasks.length) * 100);
   }
 
+  function isProjectDone(p) {
+    if (p.subtasks.length > 0) return p.subtasks.every(s => s.status === 'acc');
+    return p.status === 'acc';
+  }
+
   function addProject(data) {
-    projects.push({ id: uid('p'), title: data.title, category: data.category, subtasks: [], status: 'belum', revisiNote: '' });
+    projects.push({ id: uid('p'), title: data.title, category: data.category, deadline: data.deadline || '', subtasks: [], status: 'belum', revisiNote: '' });
     saveProjects();
   }
 
   function deleteProject(id) {
     projects = projects.filter(p => p.id !== id);
+    saveProjects();
+  }
+
+  function moveInArray(arr, index, direction) {
+    const newIndex = index + direction;
+    if (newIndex < 0 || newIndex >= arr.length) return arr;
+    const copy = arr.slice();
+    const tmp = copy[index];
+    copy[index] = copy[newIndex];
+    copy[newIndex] = tmp;
+    return copy;
+  }
+
+  function moveProject(id, direction) {
+    const idx = projects.findIndex(p => p.id === id);
+    if (idx === -1) return;
+    projects = moveInArray(projects, idx, direction);
     saveProjects();
   }
 
@@ -313,6 +378,15 @@ select option { background: var(--navy); color: var(--paper); }
     const p = projects.find(x => x.id === projectId);
     if (!p) return;
     p.subtasks = p.subtasks.filter(s => s.id !== subId);
+    saveProjects();
+  }
+
+  function moveSubtask(projectId, subId, direction) {
+    const p = projects.find(x => x.id === projectId);
+    if (!p) return;
+    const idx = p.subtasks.findIndex(s => s.id === subId);
+    if (idx === -1) return;
+    p.subtasks = moveInArray(p.subtasks, idx, direction);
     saveProjects();
   }
 
@@ -340,10 +414,28 @@ select option { background: var(--navy); color: var(--paper); }
     saveProjects();
   }
 
-  function updateProjectStatus(projectId, status) {
+  function moveCheckItem(projectId, subId, checkId, direction) {
+    const p = projects.find(x => x.id === projectId);
+    const s = p && p.subtasks.find(x => x.id === subId);
+    if (!s) return;
+    const idx = s.checklist.findIndex(c => c.id === checkId);
+    if (idx === -1) return;
+    s.checklist = moveInArray(s.checklist, idx, direction);
+    saveProjects();
+  }
+
+  function updateCheckItemText(projectId, subId, checkId, text) {
+    const p = projects.find(x => x.id === projectId);
+    const s = p && p.subtasks.find(x => x.id === subId);
+    if (!s) return;
+    s.checklist = s.checklist.map(c => c.id === checkId ? Object.assign({}, c, { text }) : c);
+    saveProjects();
+  }
+
+  function updateProject(projectId, patch) {
     const p = projects.find(x => x.id === projectId);
     if (!p) return;
-    p.status = status;
+    Object.assign(p, patch);
     saveProjects();
   }
 
@@ -361,34 +453,40 @@ select option { background: var(--navy); color: var(--paper); }
     const accSub = projects.reduce((n, p) => n + p.subtasks.filter(s => s.status === 'acc').length, 0);
 
     let filtered = filterCat === 'Semua' ? projects : projects.filter(p => p.category === filterCat);
+    if (filterStatus === 'Selesai') filtered = filtered.filter(p => isProjectDone(p));
+    else if (filterStatus === 'Belum Selesai') filtered = filtered.filter(p => !isProjectDone(p));
 
     let projectsHtml = '';
     if (filtered.length === 0) {
       projectsHtml = '<div class="empty">Belum ada tugas besar. Tambahkan lewat form di atas.</div>';
     } else {
-      filtered.forEach(p => {
+      filtered.forEach((p, pIndex) => {
         const expanded = expandedIds.has(p.id);
         const pct = projectProgress(p);
         const pStatus = p.status || 'belum';
-        const sortedSubs = p.subtasks.slice().sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
+        const sortedSubs = p.subtasks;
         const hasSubtasks = p.subtasks.length > 0;
 
         let subsHtml = '';
         if (sortedSubs.length === 0) {
           subsHtml = '<div class="no-subtasks">Belum ada sub-tugas. Tambahkan di bawah.</div>';
         } else {
-          sortedSubs.forEach(s => {
+          sortedSubs.forEach((s, sIndex) => {
             const overdue = isOverdue(s);
             const checklistOpen = openChecklist.has(s.id);
             const doneCount = s.checklist.filter(c => c.done).length;
             let checklistHtml = '';
             if (checklistOpen) {
               checklistHtml = '<div class="checklist">';
-              s.checklist.forEach(c => {
+              s.checklist.forEach((c, cIndex) => {
                 checklistHtml += `
                   <div class="check-item ${c.done ? 'done' : ''}">
                     <input type="checkbox" ${c.done ? 'checked' : ''} data-action="toggle-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" />
-                    <span class="ctext">${escapeHtml(c.text)}</span>
+                    <span class="ctext editable-text" contenteditable="true" spellcheck="false" data-editcheck="${c.id}" data-pid="${p.id}" data-sid="${s.id}">${escapeHtml(c.text)}</span>
+                    <div class="reorder-col reorder-col-inline">
+                      <button class="reorder-btn" data-action="move-check-up" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" ${cIndex === 0 ? 'disabled' : ''}>▲</button>
+                      <button class="reorder-btn" data-action="move-check-down" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" ${cIndex === s.checklist.length - 1 ? 'disabled' : ''}>▼</button>
+                    </div>
                     <button class="icon-btn" data-action="delete-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}">HAPUS</button>
                   </div>
                 `;
@@ -416,10 +514,15 @@ select option { background: var(--navy); color: var(--paper); }
             subsHtml += `
               <div class="subtask st-${s.status} ${overdue ? 'st-overdue' : ''}">
                 <div class="subtask-head">
+                  <div class="reorder-col">
+                    <button class="reorder-btn" data-action="move-sub-up" data-pid="${p.id}" data-sid="${s.id}" ${sIndex === 0 ? 'disabled' : ''}>▲</button>
+                    <button class="reorder-btn" data-action="move-sub-down" data-pid="${p.id}" data-sid="${s.id}" ${sIndex === sortedSubs.length - 1 ? 'disabled' : ''}>▼</button>
+                  </div>
                   <div class="subtask-main">
-                    <div class="subtask-title">${escapeHtml(s.title)}</div>
+                    <div class="subtask-title editable-text" contenteditable="true" spellcheck="false" data-editsub="${s.id}" data-pid="${p.id}">${escapeHtml(s.title)}</div>
                     <div class="subtask-meta">
-                      <span class="${overdue ? 'deadline-overdue' : ''}">${overdue ? 'LEWAT DEADLINE — ' : 'DEADLINE: '}${fmtDate(s.deadline)}</span>
+                      <span class="dl-inline ${overdue ? 'deadline-overdue' : ''}">${overdue ? 'LEWAT —' : 'DEADLINE:'}</span>
+                      <input type="date" class="deadline-input deadline-input-sm" data-subdeadline="${s.id}" data-pid="${p.id}" value="${s.deadline || ''}" />
                       ${s.checklist.length ? `<span>${doneCount}/${s.checklist.length} ITEM SELESAI</span>` : ''}
                     </div>
                     ${s.status !== 'revisi' ? revisiHtml : ''}
@@ -445,9 +548,17 @@ select option { background: var(--navy); color: var(--paper); }
         projectsHtml += `
           <div class="project ${expanded ? 'expanded' : ''}">
             <div class="project-head" data-action="toggle-project" data-pid="${p.id}">
+              <div class="reorder-col">
+                <button class="reorder-btn" data-action="move-project-up" data-pid="${p.id}" ${pIndex === 0 ? 'disabled' : ''}>▲</button>
+                <button class="reorder-btn" data-action="move-project-down" data-pid="${p.id}" ${pIndex === filtered.length - 1 ? 'disabled' : ''}>▼</button>
+              </div>
               <div class="project-titlewrap">
                 <div class="project-cat">${p.category}</div>
-                <div class="project-title">${escapeHtml(p.title)}</div>
+                <div class="project-title editable-text" contenteditable="true" spellcheck="false" data-editproject="${p.id}">${escapeHtml(p.title)}</div>
+                <div class="project-deadline-row">
+                  <span class="dl-label">DEADLINE</span>
+                  <input type="date" class="deadline-input" data-projectdeadline="${p.id}" value="${p.deadline || ''}" />
+                </div>
               </div>
               <div class="project-progress-wrap">
                 ${hasSubtasks || pStatus === 'acc' ? `
@@ -505,6 +616,10 @@ select option { background: var(--navy); color: var(--paper); }
                   ${CATS.map(c => `<option value="${c}">${c}</option>`).join('')}
                 </select>
               </div>
+              <div class="full">
+                <label for="f-deadline">Deadline (opsional, bisa diubah kapan aja nanti)</label>
+                <input id="f-deadline" type="date" />
+              </div>
             </div>
             <button type="submit" class="btn">Tambah Tugas Besar</button>
           </form>
@@ -518,6 +633,14 @@ select option { background: var(--navy); color: var(--paper); }
               ${CATS.map(c => `<option value="${c}" ${filterCat === c ? 'selected' : ''}>${c}</option>`).join('')}
             </select>
           </div>
+          <div class="field">
+            <label for="filter-status">Filter Status</label>
+            <select id="filter-status">
+              <option value="Belum Selesai" ${filterStatus === 'Belum Selesai' ? 'selected' : ''}>Belum Selesai</option>
+              <option value="Selesai" ${filterStatus === 'Selesai' ? 'selected' : ''}>Selesai</option>
+              <option value="Semua" ${filterStatus === 'Semua' ? 'selected' : ''}>Semua</option>
+            </select>
+          </div>
         </div>
 
         ${projectsHtml}
@@ -529,17 +652,22 @@ select option { background: var(--navy); color: var(--paper); }
       const title = document.getElementById('f-title').value.trim();
       if (!title) return;
       const category = document.getElementById('f-category').value;
-      addProject({ title, category });
+      const deadline = document.getElementById('f-deadline').value;
+      addProject({ title, category, deadline });
     });
 
     document.getElementById('filter-cat').addEventListener('change', function(e) {
       filterCat = e.target.value;
       render();
     });
+    document.getElementById('filter-status').addEventListener('change', function(e) {
+      filterStatus = e.target.value;
+      render();
+    });
 
     root.querySelectorAll('[data-action="toggle-project"]').forEach(el => {
       el.addEventListener('click', function(e) {
-        if (e.target.closest('[data-action="delete-project"], [data-action="cycle-status-project"], [data-action="set-status-project"]')) return;
+        if (e.target.closest('[data-action="delete-project"], [data-action="cycle-status-project"], [data-action="set-status-project"], [data-action="move-project-up"], [data-action="move-project-down"], [data-editproject]')) return;
         const id = el.getAttribute('data-pid');
         if (expandedIds.has(id)) expandedIds.delete(id); else expandedIds.add(id);
         render();
@@ -550,13 +678,29 @@ select option { background: var(--navy); color: var(--paper); }
         e.stopPropagation();
         const pid = el.getAttribute('data-pid');
         const p = projects.find(x => x.id === pid);
-        if (p) updateProjectStatus(pid, nextStatus(p.status || 'belum'));
+        if (p) updateProject(pid, { status: nextStatus(p.status || 'belum') });
       });
     });
     root.querySelectorAll('[data-action="set-status-project"]').forEach(el => {
       el.addEventListener('click', function(e) {
         e.stopPropagation();
-        updateProjectStatus(el.getAttribute('data-pid'), el.getAttribute('data-status'));
+        updateProject(el.getAttribute('data-pid'), { status: el.getAttribute('data-status') });
+      });
+    });
+    root.querySelectorAll('[data-projectdeadline]').forEach(el => {
+      el.addEventListener('click', function(e) { e.stopPropagation(); });
+      el.addEventListener('change', function(e) {
+        e.stopPropagation();
+        updateProject(el.getAttribute('data-projectdeadline'), { deadline: el.value });
+      });
+    });
+    root.querySelectorAll('[data-subdeadline]').forEach(el => {
+      el.addEventListener('click', function(e) { e.stopPropagation(); });
+      el.addEventListener('change', function(e) {
+        e.stopPropagation();
+        const pid = el.getAttribute('data-pid');
+        const sid = el.getAttribute('data-subdeadline');
+        updateSubtask(pid, sid, { deadline: el.value });
       });
     });
     root.querySelectorAll('[data-action="delete-project"]').forEach(el => {
@@ -622,6 +766,77 @@ select option { background: var(--navy); color: var(--paper); }
     root.querySelectorAll('[data-action="delete-check"]').forEach(el => {
       el.addEventListener('click', function() {
         deleteCheckItem(el.getAttribute('data-pid'), el.getAttribute('data-sid'), el.getAttribute('data-cid'));
+      });
+    });
+    root.querySelectorAll('[data-action="move-project-up"]').forEach(el => {
+      el.addEventListener('click', function(e) {
+        e.stopPropagation();
+        moveProject(el.getAttribute('data-pid'), -1);
+      });
+    });
+    root.querySelectorAll('[data-action="move-project-down"]').forEach(el => {
+      el.addEventListener('click', function(e) {
+        e.stopPropagation();
+        moveProject(el.getAttribute('data-pid'), 1);
+      });
+    });
+    root.querySelectorAll('[data-action="move-sub-up"]').forEach(el => {
+      el.addEventListener('click', function() {
+        moveSubtask(el.getAttribute('data-pid'), el.getAttribute('data-sid'), -1);
+      });
+    });
+    root.querySelectorAll('[data-action="move-sub-down"]').forEach(el => {
+      el.addEventListener('click', function() {
+        moveSubtask(el.getAttribute('data-pid'), el.getAttribute('data-sid'), 1);
+      });
+    });
+    root.querySelectorAll('[data-action="move-check-up"]').forEach(el => {
+      el.addEventListener('click', function() {
+        moveCheckItem(el.getAttribute('data-pid'), el.getAttribute('data-sid'), el.getAttribute('data-cid'), -1);
+      });
+    });
+    root.querySelectorAll('[data-action="move-check-down"]').forEach(el => {
+      el.addEventListener('click', function() {
+        moveCheckItem(el.getAttribute('data-pid'), el.getAttribute('data-sid'), el.getAttribute('data-cid'), 1);
+      });
+    });
+    root.querySelectorAll('[data-editproject]').forEach(el => {
+      el.addEventListener('click', function(e) { e.stopPropagation(); });
+      el.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+      });
+      el.addEventListener('blur', function() {
+        const id = el.getAttribute('data-editproject');
+        const text = el.textContent.trim();
+        if (text) updateProject(id, { title: text });
+        else render();
+      });
+    });
+    root.querySelectorAll('[data-editsub]').forEach(el => {
+      el.addEventListener('click', function(e) { e.stopPropagation(); });
+      el.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+      });
+      el.addEventListener('blur', function() {
+        const pid = el.getAttribute('data-pid');
+        const sid = el.getAttribute('data-editsub');
+        const text = el.textContent.trim();
+        if (text) updateSubtask(pid, sid, { title: text });
+        else render();
+      });
+    });
+    root.querySelectorAll('[data-editcheck]').forEach(el => {
+      el.addEventListener('click', function(e) { e.stopPropagation(); });
+      el.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+      });
+      el.addEventListener('blur', function() {
+        const pid = el.getAttribute('data-pid');
+        const sid = el.getAttribute('data-sid');
+        const cid = el.getAttribute('data-editcheck');
+        const text = el.textContent.trim();
+        if (text) updateCheckItemText(pid, sid, cid, text);
+        else render();
       });
     });
     root.querySelectorAll('[data-revisinote]').forEach(el => {
