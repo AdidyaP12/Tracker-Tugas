@@ -252,6 +252,23 @@ select option { background: var(--navy); color: var(--paper); }
 }
 .editable-text:hover { border-bottom-color: var(--line); }
 .editable-text:focus { border-bottom-color: var(--amber); background: rgba(234,242,248,0.05); }
+
+.back-btn {
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--line-bright);
+  padding: 9px 14px;
+  cursor: pointer;
+  border-radius: 3px;
+  margin-bottom: 16px;
+}
+.back-btn:hover { border-color: var(--amber); color: var(--amber); }
+.project-focus { border-width: 1.5px; }
+.project-focus .project-head { cursor: default; border-bottom-color: var(--line); }
+.chevron { font-family: 'Space Mono', monospace; color: var(--line); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -271,6 +288,7 @@ select option { background: var(--navy); color: var(--paper); }
   let filterStatus = 'Belum Selesai';
   let expandedIds = new Set();
   let openChecklist = new Set();
+  let focusedProjectId = null;
   let sortableInstances = [];
 
   const root = document.getElementById('root');
@@ -480,9 +498,149 @@ select option { background: var(--navy); color: var(--paper); }
     return div.innerHTML;
   }
 
+  function buildSubtasksHtml(p) {
+    const sortedSubs = sortByDeadlineStable(p.subtasks);
+    if (sortedSubs.length === 0) return '<div class="no-subtasks">Belum ada sub-tugas. Tambahkan di bawah.</div>';
+    let subsHtml = '';
+    sortedSubs.forEach(s => {
+      const overdue = isOverdue(s);
+      const checklistOpen = openChecklist.has(s.id);
+      const doneCount = s.checklist.filter(c => c.done).length;
+      let checklistHtml = '';
+      if (checklistOpen) {
+        checklistHtml = `<div class="checklist" id="checklist-${s.id}">`;
+        s.checklist.forEach(c => {
+          checklistHtml += `
+            <div class="check-item ${c.done ? 'done' : ''}" data-check-id="${c.id}">
+              <div class="drag-handle">⠿</div>
+              <input type="checkbox" ${c.done ? 'checked' : ''} data-action="toggle-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" />
+              <span class="ctext editable-text" contenteditable="true" spellcheck="false" data-editcheck="${c.id}" data-pid="${p.id}" data-sid="${s.id}">${escapeHtml(c.text)}</span>
+              <button class="icon-btn" data-action="delete-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}">HAPUS</button>
+            </div>
+          `;
+        });
+        checklistHtml += `
+          <div class="add-check-row">
+            <input type="text" placeholder="Item pekerjaan baru..." data-newcheck="${s.id}" />
+            <button class="btn btn-sm" data-action="add-check" data-pid="${p.id}" data-sid="${s.id}">Tambah</button>
+          </div>
+        </div>`;
+      }
+
+      let revisiHtml = '';
+      if (s.status === 'revisi') {
+        revisiHtml = `
+          <div class="revisi-box">
+            <label>Catatan Revisi</label>
+            <textarea rows="2" placeholder="Apa yang perlu diperbaiki..." data-revisinote="${s.id}">${escapeHtml(s.revisiNote)}</textarea>
+          </div>
+        `;
+      } else if (s.revisiNote) {
+        revisiHtml = `<div class="subtask-note">Catatan sebelumnya: ${escapeHtml(s.revisiNote)}</div>`;
+      }
+
+      subsHtml += `
+        <div class="subtask st-${s.status} ${overdue ? 'st-overdue' : ''}" data-sub-id="${s.id}">
+          <div class="subtask-head">
+            <div class="drag-handle">⠿</div>
+            <div class="subtask-main">
+              <div class="subtask-title editable-text" contenteditable="true" spellcheck="false" data-editsub="${s.id}" data-pid="${p.id}">${escapeHtml(s.title)}</div>
+              <div class="subtask-meta">
+                <span class="dl-inline ${overdue ? 'deadline-overdue' : ''}">${overdue ? 'LEWAT —' : 'DEADLINE:'}</span>
+                <input type="date" class="deadline-input deadline-input-sm" data-subdeadline="${s.id}" data-pid="${p.id}" value="${s.deadline || ''}" />
+                ${s.checklist.length ? `<span>${doneCount}/${s.checklist.length} ITEM SELESAI</span>` : ''}
+              </div>
+              ${s.status !== 'revisi' ? revisiHtml : ''}
+            </div>
+            <div class="subtask-actions">
+              ${s.status === 'asistensi' ? `
+                <button class="stamp acc" data-action="set-status" data-status="acc" data-pid="${p.id}" data-sid="${s.id}">ACC</button>
+                <button class="stamp revisi" data-action="set-status" data-status="revisi" data-pid="${p.id}" data-sid="${s.id}">Revisi</button>
+              ` : `
+                <button class="stamp ${s.status}" data-action="cycle-status" data-pid="${p.id}" data-sid="${s.id}">${SUB_LABEL[s.status]}</button>
+              `}
+              <button class="icon-btn" data-action="delete-sub" data-pid="${p.id}" data-sid="${s.id}">HAPUS</button>
+            </div>
+          </div>
+          ${s.status === 'revisi' ? revisiHtml : ''}
+          <button class="toggle-checklist" data-action="toggle-checklist" data-sid="${s.id}">${checklistOpen ? '▾' : '▸'} CHECKLIST ITEM PEKERJAAN (${s.checklist.length})</button>
+          ${checklistHtml}
+        </div>
+      `;
+    });
+    return subsHtml;
+  }
+
+  function buildProjectCardHtml(p, focusMode) {
+    const pct = projectProgress(p);
+    const pStatus = p.status || 'belum';
+    const hasSubtasks = p.subtasks.length > 0;
+
+    const headerHtml = `
+      <div class="project-head" ${focusMode ? '' : `data-action="toggle-project" data-pid="${p.id}"`}>
+        ${focusMode ? '' : '<div class="drag-handle">⠿</div>'}
+        <div class="project-titlewrap">
+          <div class="project-cat">${p.category}</div>
+          <div class="project-title editable-text" contenteditable="true" spellcheck="false" data-editproject="${p.id}">${escapeHtml(p.title)}</div>
+          <div class="project-deadline-row">
+            <span class="dl-label">DEADLINE</span>
+            <input type="date" class="deadline-input" data-projectdeadline="${p.id}" value="${p.deadline || ''}" />
+          </div>
+        </div>
+        <div class="project-progress-wrap">
+          ${hasSubtasks || pStatus === 'acc' ? `
+            <div class="project-bar"><div class="project-bar-fill" style="width:${pct}%"></div></div>
+            <span class="project-pct">${pct}%</span>
+            ${!hasSubtasks && pStatus === 'acc' ? `<button class="icon-btn" data-action="cycle-status-project" data-pid="${p.id}" title="Batalkan ACC">BATAL</button>` : ''}
+          ` : (pStatus === 'asistensi' ? `
+            <button class="stamp acc" data-action="set-status-project" data-status="acc" data-pid="${p.id}">ACC</button>
+            <button class="stamp revisi" data-action="set-status-project" data-status="revisi" data-pid="${p.id}">Revisi</button>
+          ` : `
+            <button class="stamp ${pStatus}" data-action="cycle-status-project" data-pid="${p.id}">${SUB_LABEL[pStatus]}</button>
+          `)}
+          ${focusMode ? '' : '<span class="chevron">›</span>'}
+          <button class="icon-btn" data-action="delete-project" data-pid="${p.id}">HAPUS</button>
+        </div>
+      </div>
+    `;
+
+    if (!focusMode) {
+      return `<div class="project" data-project-id="${p.id}">${headerHtml}</div>`;
+    }
+
+    const subsHtml = buildSubtasksHtml(p);
+    return `
+      <div class="project project-focus" data-project-id="${p.id}">
+        ${headerHtml}
+        <div class="project-body">
+          <div id="sublist-${p.id}">${subsHtml}</div>
+          <div class="add-subtask-row">
+            <div class="add-subtask-grid">
+              <input type="text" placeholder="Nama sub-tugas (mis. Rencana Garis)" data-newsub-title="${p.id}" />
+              <input type="date" data-newsub-deadline="${p.id}" value="${defaultDeadline()}" />
+            </div>
+            <button class="btn btn-sm" data-action="add-subtask" data-pid="${p.id}">Tambah Sub-Tugas</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function render() {
     if (!loaded) { root.innerHTML = '<div class="loading">MEMUAT DATA TUGAS...</div>'; return; }
 
+    if (focusedProjectId && !projects.find(p => p.id === focusedProjectId)) {
+      focusedProjectId = null;
+    }
+
+    if (focusedProjectId) {
+      renderFocusView();
+    } else {
+      renderListView();
+    }
+  }
+
+  function renderListView() {
     const totalProjects = projects.length;
     const totalSub = projects.reduce((n, p) => n + p.subtasks.length, 0);
     const accSub = projects.reduce((n, p) => n + p.subtasks.filter(s => s.status === 'acc').length, 0);
@@ -492,132 +650,9 @@ select option { background: var(--navy); color: var(--paper); }
     else if (filterStatus === 'Belum Selesai') filtered = filtered.filter(p => !isProjectDone(p));
     filtered = sortByDeadlineStable(filtered);
 
-    let projectsHtml = '';
-    if (filtered.length === 0) {
-      projectsHtml = '<div class="empty">Belum ada tugas besar. Tambahkan lewat form di atas.</div>';
-    } else {
-      filtered.forEach((p, pIndex) => {
-        const expanded = expandedIds.has(p.id);
-        const pct = projectProgress(p);
-        const pStatus = p.status || 'belum';
-        const sortedSubs = sortByDeadlineStable(p.subtasks);
-        const hasSubtasks = p.subtasks.length > 0;
-
-        let subsHtml = '';
-        if (sortedSubs.length === 0) {
-          subsHtml = '<div class="no-subtasks">Belum ada sub-tugas. Tambahkan di bawah.</div>';
-        } else {
-          sortedSubs.forEach((s, sIndex) => {
-            const overdue = isOverdue(s);
-            const checklistOpen = openChecklist.has(s.id);
-            const doneCount = s.checklist.filter(c => c.done).length;
-            let checklistHtml = '';
-            if (checklistOpen) {
-              checklistHtml = `<div class="checklist" id="checklist-${s.id}">`;
-              s.checklist.forEach((c, cIndex) => {
-                checklistHtml += `
-                  <div class="check-item ${c.done ? 'done' : ''}" data-check-id="${c.id}">
-                    <div class="drag-handle">⠿</div>
-                    <input type="checkbox" ${c.done ? 'checked' : ''} data-action="toggle-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" />
-                    <span class="ctext editable-text" contenteditable="true" spellcheck="false" data-editcheck="${c.id}" data-pid="${p.id}" data-sid="${s.id}">${escapeHtml(c.text)}</span>
-                    <button class="icon-btn" data-action="delete-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}">HAPUS</button>
-                  </div>
-                `;
-              });
-              checklistHtml += `
-                <div class="add-check-row">
-                  <input type="text" placeholder="Item pekerjaan baru..." data-newcheck="${s.id}" />
-                  <button class="btn btn-sm" data-action="add-check" data-pid="${p.id}" data-sid="${s.id}">Tambah</button>
-                </div>
-              </div>`;
-            }
-
-            let revisiHtml = '';
-            if (s.status === 'revisi') {
-              revisiHtml = `
-                <div class="revisi-box">
-                  <label>Catatan Revisi</label>
-                  <textarea rows="2" placeholder="Apa yang perlu diperbaiki..." data-revisinote="${s.id}">${escapeHtml(s.revisiNote)}</textarea>
-                </div>
-              `;
-            } else if (s.revisiNote) {
-              revisiHtml = `<div class="subtask-note">Catatan sebelumnya: ${escapeHtml(s.revisiNote)}</div>`;
-            }
-
-            subsHtml += `
-              <div class="subtask st-${s.status} ${overdue ? 'st-overdue' : ''}" data-sub-id="${s.id}">
-                <div class="subtask-head">
-                  <div class="drag-handle">⠿</div>
-                  <div class="subtask-main">
-                    <div class="subtask-title editable-text" contenteditable="true" spellcheck="false" data-editsub="${s.id}" data-pid="${p.id}">${escapeHtml(s.title)}</div>
-                    <div class="subtask-meta">
-                      <span class="dl-inline ${overdue ? 'deadline-overdue' : ''}">${overdue ? 'LEWAT —' : 'DEADLINE:'}</span>
-                      <input type="date" class="deadline-input deadline-input-sm" data-subdeadline="${s.id}" data-pid="${p.id}" value="${s.deadline || ''}" />
-                      ${s.checklist.length ? `<span>${doneCount}/${s.checklist.length} ITEM SELESAI</span>` : ''}
-                    </div>
-                    ${s.status !== 'revisi' ? revisiHtml : ''}
-                  </div>
-                  <div class="subtask-actions">
-                    ${s.status === 'asistensi' ? `
-                      <button class="stamp acc" data-action="set-status" data-status="acc" data-pid="${p.id}" data-sid="${s.id}">ACC</button>
-                      <button class="stamp revisi" data-action="set-status" data-status="revisi" data-pid="${p.id}" data-sid="${s.id}">Revisi</button>
-                    ` : `
-                      <button class="stamp ${s.status}" data-action="cycle-status" data-pid="${p.id}" data-sid="${s.id}">${SUB_LABEL[s.status]}</button>
-                    `}
-                    <button class="icon-btn" data-action="delete-sub" data-pid="${p.id}" data-sid="${s.id}">HAPUS</button>
-                  </div>
-                </div>
-                ${s.status === 'revisi' ? revisiHtml : ''}
-                <button class="toggle-checklist" data-action="toggle-checklist" data-sid="${s.id}">${checklistOpen ? '▾' : '▸'} CHECKLIST ITEM PEKERJAAN (${s.checklist.length})</button>
-                ${checklistHtml}
-              </div>
-            `;
-          });
-        }
-
-        projectsHtml += `
-          <div class="project ${expanded ? 'expanded' : ''}" data-project-id="${p.id}">
-            <div class="project-head" data-action="toggle-project" data-pid="${p.id}">
-              <div class="drag-handle">⠿</div>
-              <div class="project-titlewrap">
-                <div class="project-cat">${p.category}</div>
-                <div class="project-title editable-text" contenteditable="true" spellcheck="false" data-editproject="${p.id}">${escapeHtml(p.title)}</div>
-                <div class="project-deadline-row">
-                  <span class="dl-label">DEADLINE</span>
-                  <input type="date" class="deadline-input" data-projectdeadline="${p.id}" value="${p.deadline || ''}" />
-                </div>
-              </div>
-              <div class="project-progress-wrap">
-                ${hasSubtasks || pStatus === 'acc' ? `
-                  <div class="project-bar"><div class="project-bar-fill" style="width:${pct}%"></div></div>
-                  <span class="project-pct">${pct}%</span>
-                  ${!hasSubtasks && pStatus === 'acc' ? `<button class="icon-btn" data-action="cycle-status-project" data-pid="${p.id}" title="Batalkan ACC">BATAL</button>` : ''}
-                ` : (pStatus === 'asistensi' ? `
-                  <button class="stamp acc" data-action="set-status-project" data-status="acc" data-pid="${p.id}">ACC</button>
-                  <button class="stamp revisi" data-action="set-status-project" data-status="revisi" data-pid="${p.id}">Revisi</button>
-                ` : `
-                  <button class="stamp ${pStatus}" data-action="cycle-status-project" data-pid="${p.id}">${SUB_LABEL[pStatus]}</button>
-                `)}
-                <span class="chevron">${expanded ? '▾' : '▸'}</span>
-                <button class="icon-btn" data-action="delete-project" data-pid="${p.id}">HAPUS</button>
-              </div>
-            </div>
-            ${expanded ? `
-              <div class="project-body">
-                <div id="sublist-${p.id}">${subsHtml}</div>
-                <div class="add-subtask-row">
-                  <div class="add-subtask-grid">
-                    <input type="text" placeholder="Nama sub-tugas (mis. Rencana Garis)" data-newsub-title="${p.id}" />
-                    <input type="date" data-newsub-deadline="${p.id}" value="${defaultDeadline()}" />
-                  </div>
-                  <button class="btn btn-sm" data-action="add-subtask" data-pid="${p.id}">Tambah Sub-Tugas</button>
-                </div>
-              </div>
-            ` : ''}
-          </div>
-        `;
-      });
-    }
+    const projectsHtml = filtered.length === 0
+      ? '<div class="empty">Belum ada tugas. Tambahkan lewat form di atas.</div>'
+      : filtered.map(p => buildProjectCardHtml(p, false)).join('');
 
     root.innerHTML = `
       <div class="sheet">
@@ -626,15 +661,15 @@ select option { background: var(--navy); color: var(--paper); }
           <div class="corner br"></div>
           <div class="eyebrow">Lembar Kerja — Tracker Tugas Bertingkat</div>
           <div class="title">RUANG KERJA PRAS</div>
-          <div class="subtitle">${totalProjects} tugas besar &middot; ${accSub}/${totalSub} sub-tugas ACC${saveError ? ' &middot; <span style="color:var(--red)">gagal menyimpan, coba lagi</span>' : ''}</div>
+          <div class="subtitle">${totalProjects} tugas &middot; ${accSub}/${totalSub} sub-tugas ACC${saveError ? ' &middot; <span style="color:var(--red)">gagal menyimpan, coba lagi</span>' : ''}</div>
         </div>
 
         <div class="formbox">
-          <div class="eyebrow">Tambah Tugas Besar</div>
+          <div class="eyebrow">Tambah Tugas</div>
           <form id="add-form">
             <div class="form-grid">
               <div class="full">
-                <label for="f-title">Nama Tugas Besar</label>
+                <label for="f-title">Nama Tugas</label>
                 <input id="f-title" type="text" placeholder="mis. Tahanan Kapal" required />
               </div>
               <div class="full">
@@ -648,7 +683,7 @@ select option { background: var(--navy); color: var(--paper); }
                 <input id="f-deadline" type="date" />
               </div>
             </div>
-            <button type="submit" class="btn">Tambah Tugas Besar</button>
+            <button type="submit" class="btn">Tambah Tugas</button>
           </form>
         </div>
 
@@ -674,29 +709,63 @@ select option { background: var(--navy); color: var(--paper); }
       </div>
     `;
 
-    document.getElementById('add-form').addEventListener('submit', function(e) {
-      e.preventDefault();
-      const title = document.getElementById('f-title').value.trim();
-      if (!title) return;
-      const category = document.getElementById('f-category').value;
-      const deadline = document.getElementById('f-deadline').value;
-      addProject({ title, category, deadline });
-    });
+    attachListeners();
+    initSortables();
+  }
 
-    document.getElementById('filter-cat').addEventListener('change', function(e) {
-      filterCat = e.target.value;
-      render();
-    });
-    document.getElementById('filter-status').addEventListener('change', function(e) {
-      filterStatus = e.target.value;
-      render();
-    });
+  function renderFocusView() {
+    const p = projects.find(x => x.id === focusedProjectId);
+    const cardHtml = buildProjectCardHtml(p, true);
 
+    root.innerHTML = `
+      <div class="sheet">
+        <button class="back-btn" data-action="back-to-list">‹ KEMBALI KE DAFTAR TUGAS</button>
+        ${cardHtml}
+      </div>
+    `;
+
+    attachListeners();
+    initSortables();
+  }
+
+  function attachListeners() {
+    const addForm = document.getElementById('add-form');
+    if (addForm) {
+      addForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        const title = document.getElementById('f-title').value.trim();
+        if (!title) return;
+        const category = document.getElementById('f-category').value;
+        const deadline = document.getElementById('f-deadline').value;
+        addProject({ title, category, deadline });
+      });
+    }
+
+    const filterCatEl = document.getElementById('filter-cat');
+    if (filterCatEl) {
+      filterCatEl.addEventListener('change', function(e) {
+        filterCat = e.target.value;
+        render();
+      });
+    }
+    const filterStatusEl = document.getElementById('filter-status');
+    if (filterStatusEl) {
+      filterStatusEl.addEventListener('change', function(e) {
+        filterStatus = e.target.value;
+        render();
+      });
+    }
+
+    root.querySelectorAll('[data-action="back-to-list"]').forEach(el => {
+      el.addEventListener('click', function() {
+        focusedProjectId = null;
+        render();
+      });
+    });
     root.querySelectorAll('[data-action="toggle-project"]').forEach(el => {
       el.addEventListener('click', function(e) {
-        if (e.target.closest('[data-action="delete-project"], [data-action="cycle-status-project"], [data-action="set-status-project"], [data-action="move-project-up"], [data-action="move-project-down"], [data-editproject]')) return;
-        const id = el.getAttribute('data-pid');
-        if (expandedIds.has(id)) expandedIds.delete(id); else expandedIds.add(id);
+        if (e.target.closest('[data-action="delete-project"], [data-action="cycle-status-project"], [data-action="set-status-project"], [data-editproject], [data-projectdeadline]')) return;
+        focusedProjectId = el.getAttribute('data-pid');
         render();
       });
     });
@@ -795,38 +864,6 @@ select option { background: var(--navy); color: var(--paper); }
         deleteCheckItem(el.getAttribute('data-pid'), el.getAttribute('data-sid'), el.getAttribute('data-cid'));
       });
     });
-    root.querySelectorAll('[data-action="move-project-up"]').forEach(el => {
-      el.addEventListener('click', function(e) {
-        e.stopPropagation();
-        moveProject(el.getAttribute('data-pid'), -1);
-      });
-    });
-    root.querySelectorAll('[data-action="move-project-down"]').forEach(el => {
-      el.addEventListener('click', function(e) {
-        e.stopPropagation();
-        moveProject(el.getAttribute('data-pid'), 1);
-      });
-    });
-    root.querySelectorAll('[data-action="move-sub-up"]').forEach(el => {
-      el.addEventListener('click', function() {
-        moveSubtask(el.getAttribute('data-pid'), el.getAttribute('data-sid'), -1);
-      });
-    });
-    root.querySelectorAll('[data-action="move-sub-down"]').forEach(el => {
-      el.addEventListener('click', function() {
-        moveSubtask(el.getAttribute('data-pid'), el.getAttribute('data-sid'), 1);
-      });
-    });
-    root.querySelectorAll('[data-action="move-check-up"]').forEach(el => {
-      el.addEventListener('click', function() {
-        moveCheckItem(el.getAttribute('data-pid'), el.getAttribute('data-sid'), el.getAttribute('data-cid'), -1);
-      });
-    });
-    root.querySelectorAll('[data-action="move-check-down"]').forEach(el => {
-      el.addEventListener('click', function() {
-        moveCheckItem(el.getAttribute('data-pid'), el.getAttribute('data-sid'), el.getAttribute('data-cid'), 1);
-      });
-    });
     root.querySelectorAll('[data-editproject]').forEach(el => {
       el.addEventListener('click', function(e) { e.stopPropagation(); });
       el.addEventListener('keydown', function(e) {
@@ -874,8 +911,6 @@ select option { background: var(--navy); color: var(--paper); }
         if (pid) updateSubtask(pid, sid, { revisiNote: el.value });
       });
     });
-
-    initSortables();
   }
 
   function initSortables() {
