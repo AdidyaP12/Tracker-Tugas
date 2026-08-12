@@ -224,21 +224,26 @@ select option { background: var(--navy); color: var(--paper); }
   .subtask-actions { flex-direction: row; align-items: center; }
 }
 
-.reorder-col { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
-.reorder-btn {
-  background: none;
-  border: 1px solid var(--line);
+.drag-handle {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   color: var(--line);
-  font-size: 8px;
-  line-height: 1;
-  padding: 3px 5px;
-  cursor: pointer;
-  border-radius: 2px;
-  font-family: 'Space Mono', monospace;
+  cursor: grab;
+  font-size: 16px;
+  letter-spacing: -1px;
+  touch-action: none;
+  user-select: none;
+  border-radius: 4px;
 }
-.reorder-btn:hover { color: var(--paper); border-color: var(--paper); }
-.reorder-btn:disabled { opacity: 0.2; cursor: default; }
-.reorder-col-inline { flex-direction: row; gap: 3px; }
+.drag-handle:hover { color: var(--paper); background: rgba(234,242,248,0.06); }
+.drag-handle:active { cursor: grabbing; }
+.sortable-ghost { opacity: 0.35; }
+.sortable-chosen { background: rgba(232,162,77,0.08); }
+.check-item .drag-handle { width: 22px; height: 22px; font-size: 13px; }
 
 .editable-text {
   cursor: text;
@@ -251,7 +256,7 @@ select option { background: var(--navy); color: var(--paper); }
 </head>
 <body>
 <div id="root"></div>
-
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 
 <script>
 (function() {
@@ -266,6 +271,7 @@ select option { background: var(--navy); color: var(--paper); }
   let filterStatus = 'Belum Selesai';
   let expandedIds = new Set();
   let openChecklist = new Set();
+  let sortableInstances = [];
 
   const root = document.getElementById('root');
 
@@ -285,7 +291,6 @@ select option { background: var(--navy); color: var(--paper); }
       projects = [];
     }
     loaded = true;
-    if (projects.length > 0) expandedIds.add(projects[0].id);
     render();
   }
 
@@ -333,6 +338,20 @@ select option { background: var(--navy); color: var(--paper); }
     return p.status === 'acc';
   }
 
+  function sortByDeadlineStable(list) {
+    // Sort mengutamakan deadline terdekat. Array.prototype.sort itu stable,
+    // jadi kalau deadline sama persis, urutan manual (posisi di array asli) tetap kepake.
+    return list
+      .map((item, idx) => ({ item, idx }))
+      .sort((a, b) => {
+        const da = a.item.deadline || '9999-99-99';
+        const db = b.item.deadline || '9999-99-99';
+        if (da !== db) return da.localeCompare(db);
+        return a.idx - b.idx;
+      })
+      .map(x => x.item);
+  }
+
   function addProject(data) {
     projects.push({ id: uid('p'), title: data.title, category: data.category, deadline: data.deadline || '', subtasks: [], status: 'belum', revisiNote: '' });
     saveProjects();
@@ -351,6 +370,22 @@ select option { background: var(--navy); color: var(--paper); }
     copy[index] = copy[newIndex];
     copy[newIndex] = tmp;
     return copy;
+  }
+
+  // Dipakai setelah drag selesai: idOrder = urutan id baru (bisa subset kalau lagi difilter).
+  // Item yang nggak ada di idOrder tetap di posisi aslinya; slot milik idOrder diisi ulang sesuai urutan baru.
+  function reorderArrayByIds(fullArr, idOrder) {
+    const idOrderSet = new Set(idOrder);
+    const byId = {};
+    fullArr.forEach(item => { byId[item.id] = item; });
+    let q = 0;
+    return fullArr.map(item => {
+      if (idOrderSet.has(item.id)) {
+        const nextId = idOrder[q++];
+        return byId[nextId] || item;
+      }
+      return item;
+    });
   }
 
   function moveProject(id, direction) {
@@ -455,6 +490,7 @@ select option { background: var(--navy); color: var(--paper); }
     let filtered = filterCat === 'Semua' ? projects : projects.filter(p => p.category === filterCat);
     if (filterStatus === 'Selesai') filtered = filtered.filter(p => isProjectDone(p));
     else if (filterStatus === 'Belum Selesai') filtered = filtered.filter(p => !isProjectDone(p));
+    filtered = sortByDeadlineStable(filtered);
 
     let projectsHtml = '';
     if (filtered.length === 0) {
@@ -464,7 +500,7 @@ select option { background: var(--navy); color: var(--paper); }
         const expanded = expandedIds.has(p.id);
         const pct = projectProgress(p);
         const pStatus = p.status || 'belum';
-        const sortedSubs = p.subtasks;
+        const sortedSubs = sortByDeadlineStable(p.subtasks);
         const hasSubtasks = p.subtasks.length > 0;
 
         let subsHtml = '';
@@ -477,16 +513,13 @@ select option { background: var(--navy); color: var(--paper); }
             const doneCount = s.checklist.filter(c => c.done).length;
             let checklistHtml = '';
             if (checklistOpen) {
-              checklistHtml = '<div class="checklist">';
+              checklistHtml = `<div class="checklist" id="checklist-${s.id}">`;
               s.checklist.forEach((c, cIndex) => {
                 checklistHtml += `
-                  <div class="check-item ${c.done ? 'done' : ''}">
+                  <div class="check-item ${c.done ? 'done' : ''}" data-check-id="${c.id}">
+                    <div class="drag-handle">⠿</div>
                     <input type="checkbox" ${c.done ? 'checked' : ''} data-action="toggle-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" />
                     <span class="ctext editable-text" contenteditable="true" spellcheck="false" data-editcheck="${c.id}" data-pid="${p.id}" data-sid="${s.id}">${escapeHtml(c.text)}</span>
-                    <div class="reorder-col reorder-col-inline">
-                      <button class="reorder-btn" data-action="move-check-up" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" ${cIndex === 0 ? 'disabled' : ''}>▲</button>
-                      <button class="reorder-btn" data-action="move-check-down" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}" ${cIndex === s.checklist.length - 1 ? 'disabled' : ''}>▼</button>
-                    </div>
                     <button class="icon-btn" data-action="delete-check" data-pid="${p.id}" data-sid="${s.id}" data-cid="${c.id}">HAPUS</button>
                   </div>
                 `;
@@ -512,12 +545,9 @@ select option { background: var(--navy); color: var(--paper); }
             }
 
             subsHtml += `
-              <div class="subtask st-${s.status} ${overdue ? 'st-overdue' : ''}">
+              <div class="subtask st-${s.status} ${overdue ? 'st-overdue' : ''}" data-sub-id="${s.id}">
                 <div class="subtask-head">
-                  <div class="reorder-col">
-                    <button class="reorder-btn" data-action="move-sub-up" data-pid="${p.id}" data-sid="${s.id}" ${sIndex === 0 ? 'disabled' : ''}>▲</button>
-                    <button class="reorder-btn" data-action="move-sub-down" data-pid="${p.id}" data-sid="${s.id}" ${sIndex === sortedSubs.length - 1 ? 'disabled' : ''}>▼</button>
-                  </div>
+                  <div class="drag-handle">⠿</div>
                   <div class="subtask-main">
                     <div class="subtask-title editable-text" contenteditable="true" spellcheck="false" data-editsub="${s.id}" data-pid="${p.id}">${escapeHtml(s.title)}</div>
                     <div class="subtask-meta">
@@ -546,12 +576,9 @@ select option { background: var(--navy); color: var(--paper); }
         }
 
         projectsHtml += `
-          <div class="project ${expanded ? 'expanded' : ''}">
+          <div class="project ${expanded ? 'expanded' : ''}" data-project-id="${p.id}">
             <div class="project-head" data-action="toggle-project" data-pid="${p.id}">
-              <div class="reorder-col">
-                <button class="reorder-btn" data-action="move-project-up" data-pid="${p.id}" ${pIndex === 0 ? 'disabled' : ''}>▲</button>
-                <button class="reorder-btn" data-action="move-project-down" data-pid="${p.id}" ${pIndex === filtered.length - 1 ? 'disabled' : ''}>▼</button>
-              </div>
+              <div class="drag-handle">⠿</div>
               <div class="project-titlewrap">
                 <div class="project-cat">${p.category}</div>
                 <div class="project-title editable-text" contenteditable="true" spellcheck="false" data-editproject="${p.id}">${escapeHtml(p.title)}</div>
@@ -577,7 +604,7 @@ select option { background: var(--navy); color: var(--paper); }
             </div>
             ${expanded ? `
               <div class="project-body">
-                ${subsHtml}
+                <div id="sublist-${p.id}">${subsHtml}</div>
                 <div class="add-subtask-row">
                   <div class="add-subtask-grid">
                     <input type="text" placeholder="Nama sub-tugas (mis. Rencana Garis)" data-newsub-title="${p.id}" />
@@ -643,7 +670,7 @@ select option { background: var(--navy); color: var(--paper); }
           </div>
         </div>
 
-        ${projectsHtml}
+        <div id="projects-list">${projectsHtml}</div>
       </div>
     `;
 
@@ -845,6 +872,77 @@ select option { background: var(--navy); color: var(--paper); }
         let pid = null;
         projects.forEach(p => { if (p.subtasks.some(s => s.id === sid)) pid = p.id; });
         if (pid) updateSubtask(pid, sid, { revisiNote: el.value });
+      });
+    });
+
+    initSortables();
+  }
+
+  function initSortables() {
+    sortableInstances.forEach(inst => { try { inst.destroy(); } catch (e) {} });
+    sortableInstances = [];
+
+    if (typeof Sortable === 'undefined') return;
+
+    const projectsListEl = document.getElementById('projects-list');
+    if (projectsListEl) {
+      sortableInstances.push(new Sortable(projectsListEl, {
+        handle: '.drag-handle',
+        draggable: '.project',
+        animation: 150,
+        ghostClass: 'sortable-ghost',
+        chosenClass: 'sortable-chosen',
+        onEnd: function() {
+          const idsInOrder = Array.from(projectsListEl.querySelectorAll(':scope > .project'))
+            .map(el => el.getAttribute('data-project-id'));
+          projects = reorderArrayByIds(projects, idsInOrder);
+          saveProjects();
+        }
+      }));
+    }
+
+    projects.forEach(p => {
+      const subListEl = document.getElementById('sublist-' + p.id);
+      if (subListEl && subListEl.querySelector('.subtask')) {
+        sortableInstances.push(new Sortable(subListEl, {
+          handle: '.drag-handle',
+          draggable: '.subtask',
+          animation: 150,
+          ghostClass: 'sortable-ghost',
+          chosenClass: 'sortable-chosen',
+          onEnd: function() {
+            const idsInOrder = Array.from(subListEl.querySelectorAll(':scope > .subtask'))
+              .map(el => el.getAttribute('data-sub-id'));
+            const proj = projects.find(x => x.id === p.id);
+            if (proj) {
+              proj.subtasks = reorderArrayByIds(proj.subtasks, idsInOrder);
+              saveProjects();
+            }
+          }
+        }));
+      }
+
+      p.subtasks.forEach(s => {
+        const checklistEl = document.getElementById('checklist-' + s.id);
+        if (checklistEl && checklistEl.querySelector('.check-item')) {
+          sortableInstances.push(new Sortable(checklistEl, {
+            handle: '.drag-handle',
+            draggable: '.check-item',
+            animation: 150,
+            ghostClass: 'sortable-ghost',
+            chosenClass: 'sortable-chosen',
+            onEnd: function() {
+              const idsInOrder = Array.from(checklistEl.querySelectorAll(':scope > .check-item'))
+                .map(el => el.getAttribute('data-check-id'));
+              const proj = projects.find(x => x.id === p.id);
+              const sub = proj && proj.subtasks.find(x => x.id === s.id);
+              if (sub) {
+                sub.checklist = reorderArrayByIds(sub.checklist, idsInOrder);
+                saveProjects();
+              }
+            }
+          }));
+        }
       });
     });
   }
